@@ -306,7 +306,7 @@ MoE design is inspired by [Ensemble learning](https://en.wikipedia.org/wiki/Ense
 
 A typical MoE layer includes the following components:
 
-*   **Experts:** A set of independent neural networks $\{E_1, E_2, ..., E_n\}$. Each expert network $E_i$ can be any type of neural network, such as an FFN, CNN, RNN, etc. The number of experts $n$ can be large, e.g., tens, hundreds, or even thousands.
+*   **Experts:** A set of independent neural networks \(\{E_1, E_2, ..., E_n\}\). Each expert network $E_i$ can be any type of neural network, such as an FFN, CNN, RNN, etc. The number of experts $n$ can be large, e.g., tens, hundreds, or even thousands.
 *   **Gating Network:** A trainable neural network $G$ that learns a probability distribution based on the input sample $x$ to decide which experts to activate. The gating network takes the input sample $x$ and outputs an $n$-dimensional probability vector $p = G(x) = [p_1, p_2, ..., p_n]$, where $p_i$ represents the probability of activating expert $E_i$.
 *   **Expert Output Aggregation:** Based on the probability distribution from the gating network, the outputs of the activated expert networks are weighted and summed to produce the final output $y$ of the MoE layer.
 
@@ -382,7 +382,7 @@ $$
 
 ### GShard
 
-**GShard** ([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668)) primarily focuses on sharding the MoE layer, distributing the expert networks $\{E_1, E_2, ..., E_n\}$ across multiple TPU devices. For instance, with $P$ TPU devices, the experts can be divided into $P$ groups, each assigned to one TPU device. Other layers of the Transformer model (e.g., self-attention, LayerNorm) are replicated across all TPU devices.
+**GShard** ([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668)) primarily focuses on sharding the MoE layer, distributing the expert networks \(\{E_1, E_2, ..., E_n\}\) across multiple TPU devices. For instance, with $P$ TPU devices, the experts can be divided into $P$ groups, each assigned to one TPU device. Other layers of the Transformer model (e.g., self-attention, LayerNorm) are replicated across all TPU devices.
 
 **GShard's Improved Gating Mechanism:**
 
@@ -934,7 +934,7 @@ Based on the implementation of **All-to-all communication** and the **FP8 traini
 ### Training Cost and Efficiency
 
 *   **DeepSeek-V2:** Compared to DeepSeek 67B (Dense), achieved 42.5% savings in training cost, 93.3% reduction in KV cache, and a 5.76x increase in maximum throughput.
-*   **DeepSeek-V3:** Extremely high training efficiency, requiring only 180K H800 GPU hours per 1T tokens trained. The total training cost (pre-training + context extension + post-training) was only 2.788M H800 GPU hours (approx. \$5.58 million, assuming \$2/hour). Pre-training took less than 2 months on the 2048 H800 GPU cluster.
+*   **DeepSeek-V3:** Extremely high training efficiency, requiring only 180K H800 GPU hours per 1T tokens trained. The total training cost (pre-training + context extension + post-training) was only 2.788M H800 GPU hours (approx. \\$5.58 million, assuming \\$2/hour). Pre-training took less than 2 months on the 2048 H800 GPU cluster.
 
 | Training Stage     | H800 GPU Hours | Estimated Cost (USD) |
 | :----------------- | :------------: | :------------------: |

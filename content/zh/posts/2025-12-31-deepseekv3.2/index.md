@@ -133,7 +133,7 @@ $$
 
 其中重要性采样比率：
 $$
-r_{i, t}(\theta)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}
+r_{i, t}(\theta)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}
 $$
 
 但在大规模训练中，原始 GRPO 会遇到稳定性问题。DeepSeek-V3.2 中提出了四项关键改进。
@@ -142,10 +142,10 @@ $$
 
 1. **无偏 KL 估计 (Unbiased KL Estimate)**
 
-原始 GRPO 使用的 K3 估计器在某些情况下会产生系统性偏差。当采样的 token 在当前策略下的概率远低于参考策略时（$\pi_\theta\left(o_t \mid q, o_{&lt;t  }\right) \ll \pi_{\mathrm{ref}}\left(o_t \mid q, o_{&lt;t  }\right)$），梯度会变得异常大，导致训练不稳定。
+原始 GRPO 使用的 K3 估计器在某些情况下会产生系统性偏差。当采样的 token 在当前策略下的概率远低于参考策略时（$\pi_\theta\left(o_t \mid q, o_{\lt t}\right) \ll \pi_{\mathrm{ref}}\left(o_t \mid q, o_{\lt t}\right)$），梯度会变得异常大，导致训练不稳定。
 
 $$
-\mathbb{D}_{\mathrm{KL}}\left(\pi_\theta\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}\left(\frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}-\log \frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}-1\right)
+\mathbb{D}_{\mathrm{KL}}\left(\pi_\theta\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}\left(\frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,\lt t}\right)}-\log \frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,\lt t}\right)}-1\right)
 $$
 
 通过在 K3 估计器中加入**当前策略 $\pi_\theta$ 与旧策略 $\pi_{\text{old}}$ 的 importance-sampling 比值**进行校正，使 KL（及其梯度）估计**无偏、收敛更稳定**，并可按领域需求**调节 KL 惩罚强度**（必要时弱化甚至省略）。
@@ -160,7 +160,7 @@ $$
 $$
 
 $$
-M_{i,t} = \begin{cases} 0 & \text{if } \hat{A}_{i,t} < 0 \text{ and } \frac{1}{|o_i|}\sum_{t=1}^{|o_i|} \log\frac{\pi_{\text{old}}(o_{i,t}|q, o_{i,&lt;t  })}{\pi_\theta(o_{i,t}|q, o_{i,&lt;t  })} > \delta \\ 1 & \text{otherwise} \end{cases}
+M_{i,t} = \begin{cases} 0 & \text{if } \hat{A}_{i,t} < 0 \text{ and } \frac{1}{|o_i|}\sum_{t=1}^{|o_i|} \log\frac{\pi_{\text{old}}(o_{i,t}|q, o_{i,\lt t})}{\pi_\theta(o_{i,t}|q, o_{i,\lt t})} > \delta \\ 1 & \text{otherwise} \end{cases}
 $$
 
 
@@ -302,7 +302,7 @@ DeepSeekMath-V2 构建了一个三层验证架构，通过模型间的相互监�
 
 3. **专家标注**：随机抽样不同问题类型（如代数、数论）的证明，由数学专家根据评估标准对每个证明打分
 
-这个过程产生了初始 RL 数据集 $\mathcal{D}_v = \{(X_i, Y_i, s_i)\}$，其中每项包含问题 $X_i$、证明 $Y_i$ 和整体证明分数 $s_i \in \{0, 0.5, 1\}$。
+这个过程产生了初始 RL 数据集 \(\mathcal{D}_v = \{(X_i, Y_i, s_i)\}\)，其中每项包含问题 $X_i$、证明 $Y_i$ 和整体证明分数 \(s_i \in \{0, 0.5, 1\}\)。
 
 #### 验证器训练
 

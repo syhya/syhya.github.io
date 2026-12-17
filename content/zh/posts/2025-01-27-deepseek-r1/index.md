@@ -27,8 +27,8 @@ DeepSeek AI 近期发布 **DeepSeek-R1** ([DeepSeek-AI, 2025](https://arxiv.org/
 | \( o \) 或 \( O \) | 输出，模型生成的文本回复或答案  |
 | \( t \) | token 索引，表示输出文本中的第 \( t \) 个 token 的位置 |
 | \( o_t \) | 输出文本 \( o \) 中的第 \( t \) 个 token |
-| \( o_{&lt;t}   \) | 输出文本 \( o \) 中前 \( t-1 \) 个 tokens |
-| \( &#124;o&#124; \) | 输出文本 \( o \) 的长度，通常指 token 的数量 |
+| \( o_{\lt t}   \) | 输出文本 \( o \) 中前 \( t-1 \) 个 tokens |
+| \( \lvert o \rvert \) | 输出文本 \( o \) 的长度，通常指 token 的数量 |
 | \( G \) | 输出组的大小，在 GRPO 算法中，为每个问题采样的输出数量 |
 | \( \pi_\theta, \pi_{\theta_{\text{old}}}, \pi_{\text{ref}}, \pi_{\text{sft}} \) | 策略模型及其变体，用于生成文本输出或作为参考模型 |
 | \( A_t, A_i \) | 优势函数与相对优势值 |
@@ -39,7 +39,7 @@ DeepSeek AI 近期发布 **DeepSeek-R1** ([DeepSeek-AI, 2025](https://arxiv.org/
 | \( \mathbb{E} \) | 期望，表示对随机变量的平均值，在目标函数中表示对样本数据的平均 |
 | \( P_{\text{sft}}(Q, O) \) | SFT 数据集的分布，表示 \( SFT \) 数据集中问题 \( Q \) 和输出 \( O \) 的联合概率分布 |
 | \( P_{\text{sft}}(Q) \) | SFT 数据集中问题的分布，表示 \( SFT \) 数据集中问题 \( Q \) 的边缘概率分布 |
-| \( \pi_\theta(o_t \mid q, o_{&lt;t}   ) \) | 策略模型在给定问题 \( q \) 和之前生成的 tokens: \( o_{&lt;t} \) 的条件下，生成第 \( t \) 个 token: \( o_t \) 条件概率 |
+| \( \pi_\theta(o_t \mid q, o_{\lt t}   ) \) | 策略模型在给定问题 \( q \) 和之前生成的 tokens: \( o_{\lt t} \) 的条件下，生成第 \( t \) 个 token: \( o_t \) 条件概率 |
 | \( \mathbb{I}(o) \) | 判断输出 \( o \) 的答案是否为高质量的函数，高质量时为 1，否则为 0 |
 | \( r(o) \) | 奖励函数，评估模型输出 \( o \) 质量的函数 |
 | \( r_i \) | 第 \( i \) 个输出的奖励值 |
@@ -194,7 +194,7 @@ KL 散度 \(\mathbb{D}_{KL}\left(\pi_\theta \|\pi_{\text{ref}}\right)\)  衡量�
 如前所述，直接计算上述期望在实际中面临挑战。为了解决这个问题，GRPO 采用了 Schulman 无偏估计器 ([Schulman, 2020](http://joschu.net/blog/kl-approx.html))。与公式中可能使用的 KL 散度惩罚项不同，我们使用以下无偏估计器来估计 \(\pi_\theta\) 和 \(\pi_{ref}\) 之间的 KL 散度：
 
 $$
-\mathbb{D}_{K L}\left[\pi_{\theta}| | \pi_{r e f}\right]=\frac{\pi_{r e f}\left(o_{i, t} \mid q, o_{i,&lt;t}\right)}{\pi_{\theta}\left(o_{i, t} \mid q, o_{i,&lt;t}\right)}-\log \frac{\pi_{r e f}\left(o_{i, t} \mid q, o_{i,&lt;t}\right)}{\pi_{\theta}\left(o_{i, t} \mid q, o_{i,&lt;t}\right)}-1.
+\mathbb{D}_{K L}\left[\pi_{\theta}| | \pi_{r e f}\right]=\frac{\pi_{r e f}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_{\theta}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}-\log \frac{\pi_{r e f}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_{\theta}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}-1.
 $$
 
 为了理解这个估计器的优点，我们首先从数学上推导其无偏性。
@@ -610,7 +610,7 @@ SFT 的训练目标是最小化模型预测与真实标签之间的差异。损�
 损失函数公式如下：
 
 \[
-\mathcal{L}_{SFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q, O)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \log \pi_\theta\left(o_t \mid q, o_{&lt;t}       \right)\right]
+\mathcal{L}_{SFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q, O)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \log \pi_\theta\left(o_t \mid q, o_{\lt t}       \right)\right]
 \]
 
 **参数说明:**
@@ -621,14 +621,14 @@ SFT 的训练目标是最小化模型预测与真实标签之间的差异。损�
 * **\((q, o)\)**：从 SFT 数据集中采样的 问题-答案对。
 * **\(|o|\)**：标准答案输出的 token 长度。
 * **\(o_t\)**：标准答案输出的第 \(t\) 个 token。
-* **\(o_{&lt;t}  \)**：标准答案输出的前 \(t-1\) 个 tokens。
-* **\(\pi_\theta\left(o_t \mid q, o_{&lt;t}   \right)\)**：给定问题 \(q\) 和前文 \(o_{&lt;t}  \)，模型预测 token \(o_t\) 的概率。
+* **\(o_{\lt t}  \)**：标准答案输出的前 \(t-1\) 个 tokens。
+* **\(\pi_\theta\left(o_t \mid q, o_{\lt t}   \right)\)**：给定问题 \(q\) 和前文 \(o_{\lt t}  \)，模型预测 token \(o_t\) 的概率。
 * **\(\frac{1}{|o|}\)**:  长度归一化因子，将总损失除以输出序列长度，得到每个 token 的平均损失。
 
-SFT 损失函数旨在惩罚模型预测与标准答案之间的偏差。 对于给定的问题 \(q\) 和标准答案 \(o\)，损失函数计算模型预测答案 \(o\) 中每个 token \(o_t\) 的概率 \(\pi_\theta(o_t | q, o_{&lt;t}   )\)。通过除以输出长度 \(|o|\)，损失函数被归一化为每个 token 的平均负对数似然。
+SFT 损失函数旨在惩罚模型预测与标准答案之间的偏差。 对于给定的问题 \(q\) 和标准答案 \(o\)，损失函数计算模型预测答案 \(o\) 中每个 token \(o_t\) 的概率 \(\pi_\theta(o_t | q, o_{\lt t}   )\)。通过除以输出长度 \(|o|\)，损失函数被归一化为每个 token 的平均负对数似然。
 
-* **模型准确预测标准答案 token 时**，\(\pi_\theta(o_t \mid q, o_{&lt;t}   )\approx 1\)，\(\log \pi_\theta(o_t \mid q, o_{&lt;t}   )\approx 0\)，损失值接近最小值。
-* **模型预测偏离标准答案时**，\(\pi_\theta(o_t \mid q, o_{&lt;t}   )\) 较小，\(\log \pi_\theta(o_t \mid q, o_{&lt;t}   )\) 为负数且绝对值较大，损失值增大。
+* **模型准确预测标准答案 token 时**，\(\pi_\theta(o_t \mid q, o_{\lt t}   )\approx 1\)，\(\log \pi_\theta(o_t \mid q, o_{\lt t}   )\approx 0\)，损失值接近最小值。
+* **模型预测偏离标准答案时**，\(\pi_\theta(o_t \mid q, o_{\lt t}   )\) 较小，\(\log \pi_\theta(o_t \mid q, o_{\lt t}   )\) 为负数且绝对值较大，损失值增大。
 
 最小化 SFT 损失函数的过程，就是让模型学习生成与训练数据集中标准答案尽可能相似文本的过程。从负对数似然角度看，目标是找到最优模型参数 \(\theta\)，最大化模型生成训练数据答案 \(o\) 的概率，等价于最小化生成答案 \(o\) 的负对数似然。高质量的 CoT 数据蕴含人类对推理和结果的偏好，因此 SFT 也可视为让模型学习并拟合人类推理偏好的过程。
 
@@ -637,13 +637,13 @@ SFT 损失函数旨在惩罚模型预测与标准答案之间的偏差。 对于
 SFT 损失函数的梯度用于指导模型参数更新，以降低损失值。 损失函数关于模型参数 \(\theta\) 的梯度为：
 
 \[
-\nabla_{\theta} \mathcal{L}_{SFT} = - \mathbb{E}_{(q, o) \sim P_{sft}(Q, O)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}       \right)\right]
+\nabla_{\theta} \mathcal{L}_{SFT} = - \mathbb{E}_{(q, o) \sim P_{sft}(Q, O)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}       \right)\right]
 \]
 
 **参数说明:**
 
 * **\(\nabla_{\theta} \mathcal{L}_{SFT}\)**：SFT 损失函数关于参数 \(\theta\) 的梯度，指示损失函数值下降最快的方向。
-* **\(\nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}   \right)\)**:  token 概率对数 \(\log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}   \right)\) 关于参数 \(\theta\) 的梯度。
+* **\(\nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}   \right)\)**:  token 概率对数 \(\log \pi_{\theta}\left(o_t \mid q, o_{\lt t}   \right)\) 关于参数 \(\theta\) 的梯度。
 * **\(\frac{1}{|o|}\)**: **长度归一化因子**，与损失函数保持一致，梯度也是**每个 token 平均损失的梯度**。
 
 实际计算梯度时，通常使用随机梯度下降算法，沿着梯度下降方向更新模型参数，逐步最小化损失函数，提升模型生成标准答案的准确性。
@@ -691,7 +691,7 @@ r(o) = r_{\text{task}}(o) + \alpha \cdot r_{\text{lang_consistency}}(o)
 RFT 采用**拒绝采样**策略，区分**推理数据**和**非推理数据**的生成与选择过程，构建高质量 SFT 数据集。训练目标是最小化以下损失函数：
 
 \[
-\mathcal{L}_{RFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q) \times \pi_{sft}(O \mid q)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \mathbb{I}(o) \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}  \right)\right]
+\mathcal{L}_{RFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q) \times \pi_{sft}(O \mid q)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \mathbb{I}(o) \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}  \right)\right]
 \]
 
 其中，指示函数 \(\mathbb{I}(o)\) 定义为：
@@ -734,7 +734,7 @@ RFT 通过最小化损失函数，引导模型专注于学习高质量答案的�
 **在线拒绝采样微调 (Online Rejection Sampling Fine-tuning, OnRFT)** 目标与 RFT 类似，都是通过最小化选择性损失函数学习高质量输出模式。OnRFT 与 RFT 的主要区别在于数据采样方式，损失函数形式与 RFT 保持一致。OnRFT 的损失函数梯度为：
 
 \[
-\nabla_{\theta} \mathcal{L}_{OnRFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q) \times \pi_{\theta}(O \mid q)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \mathbb{I}(o) \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}   \right)\right]
+\nabla_{\theta} \mathcal{L}_{OnRFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q) \times \pi_{\theta}(O \mid q)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \mathbb{I}(o) \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}   \right)\right]
 \]
 
 **参数说明:**

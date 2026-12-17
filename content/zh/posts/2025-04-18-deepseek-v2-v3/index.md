@@ -68,10 +68,10 @@ DeepSeek-V2 在 8.1T tokens 上进行预训练，而 DeepSeek-V3 则在更大规
 | \( n \) | MoE 中的专家总数 |
 | \( E_i \) | 第 \( i \) 个专家网络 |
 | \( G(\cdot) \) | 门控网络函数 |
-| \( p_i \) | 门控网络输出的第 \( i \) 个概率 |
+| \( p_i \) | 门控网络分配给专家 \(i\) 的混合权重 |
 | \( H^{(i)}(x) \) | Noisy Top-k Gating 中专家 \( i \) 的门控分数 |
 | \( W_g, W_{\text{noise}} \) | MoE 门控网络和噪声网络的权重矩阵 |
-| \( \epsilon \) | 标准高斯噪声 |
+| \( \epsilon_i \) | 专家 \(i\) 的标准高斯噪声 |
 | \( \text{softplus}(\cdot) \) | Softplus 激活函数 |
 | \( k \) | MoE 中每个 token 选择的专家数量 |
 | \( \text{topk}(\cdot, k) \) | 选择前 k 个最大值的函数 |
@@ -313,9 +313,9 @@ MoE 设计灵感来源于[集成学习(Ensemble learning)](https://en.wikipedia.
 
 一个典型的 MoE 包含以下组件：
 
-* **专家网络(Experts):**  一组独立的神经网络 $\{E_1, E_2, ..., E_n\}$，每个专家网络 $E_i$ 可以是任意类型的神经网络，例如 FFN, CNN, RNN 等。专家网络的数量 $n$ 可以很大，例如几十个、几百个甚至几千个。
-* **门控网络(Gating Network):**  一个可训练的神经网络 $G$，用于根据输入样本 $x$ 学习一个概率分布，决定激活哪些专家。门控网络的输入是输入样本 $x$，输出是一个 $n$ 维的概率向量 $p = G(x) = [p_1, p_2, ..., p_n]$，其中 $p_i$ 表示激活专家 $E_i$ 的概率。
-* **专家输出聚合(Expert Output Aggregation):**  根据门控网络的输出概率分布，将激活的专家网络的输出进行加权求和，得到 MoE 层的最终输出 $y$。
+* **专家网络（Experts）** 包括一组拥有各自参数的网络 \(\{E_1, E_2, \ldots, E_n\}\)。各专家的输出形状相同，便于加权求和。
+* **门控网络（Gating Network）** 根据输入 \(x\) 计算权重向量 \(p=G(x)=[p_1,\ldots,p_n]\)。在下文的稀疏门控中，只有入选的专家获得非零权重，且 \(\sum_i p_i=1\)。
+* **专家输出聚合（Expert Output Aggregation）** 按权重合并专家输出，得到 \(y=\sum_{i=1}^n p_i E_i(x)\)。
 
 ### Noisy Top-k Gating
 
@@ -327,13 +327,13 @@ MoE 设计灵感来源于[集成学习(Ensemble learning)](https://en.wikipedia.
 对于输入样本 $x$，门控网络首先计算每个专家的门控分数 $H^{(i)}(x)$。这一分数包含两部分：线性变换和噪声项，公式如下：
 
 $$
-H^{(i)}(x) =(x W_g)^{(i)} + \epsilon \cdot \text{softplus}\left((x W_{\text{noise}})^{(i)} \right), \quad \epsilon \sim \mathcal{N}(0, 1)
+H^{(i)}(x) =(x W_g)^{(i)} + \epsilon_i \cdot \text{softplus}\left((x W_{\text{noise}})^{(i)} \right), \quad \epsilon_i \sim \mathcal{N}(0, 1)
 $$
 
 - **参数说明**：
   - $W_g \in \mathbb{R}^{d \times n}$：门控网络的可训练权重矩阵，$d$ 是输入特征维度，$n$ 是专家数量。
   - $W_{\text{noise}} \in \mathbb{R}^{d \times n}$：用于生成噪声的权重矩阵。
-  - $\epsilon \sim \mathcal{N}(0, 1)$：标准高斯噪声，增加门控随机性。
+  - \(\epsilon_i \sim \mathcal{N}(0,1)\) 为每个专家独立采样的标准高斯噪声。
   - $\text{softplus}(x) = \log(1 + e^x)$：平滑激活函数，确保高斯噪声的尺度为正。
 
 噪声为门控选择提供探索信号，有助于改善负载均衡。
@@ -391,7 +391,7 @@ $$
 
 ### GShard
 
-**GShard**([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668))主要对 MoE 层进行分片，将 MoE 层中的专家网络 $\{E_1, E_2, ..., E_n\}$ 分散到多个 TPU 设备上。例如，如果有 $P$ 个 TPU 设备，可以将专家网络划分为 $P$ 组，每组专家网络分配到一个 TPU 设备上。Transformer 模型的其他层(例如自注意力层、LayerNorm 层) 则在所有 TPU 设备上复制。
+**GShard**([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668))主要对 MoE 层进行分片，将 MoE 层中的专家网络 \(\{E_1, E_2, \ldots, E_n\}\) 分散到多个 TPU 设备上。例如，如果有 $P$ 个 TPU 设备，可以将专家网络划分为 $P$ 组，每组专家网络分配到一个 TPU 设备上。Transformer 模型的其他层(例如自注意力层、LayerNorm 层) 则在所有 TPU 设备上复制。
 
 **GShard 的改进门控机制:**
 
@@ -950,7 +950,7 @@ DeepSeek 团队基于 **All-to-all 通信**和 **FP8 训练方案**的实现，�
 ### 训练成本与效率
 
 *   **DeepSeek-V2:** 相比 DeepSeek 67B (Dense)，节省 42.5% 训练成本，KV 缓存减少 93.3%，最大吞吐量提升 5.76 倍。
-*   **DeepSeek-V3:** 训练效率极高，每训练 1T token 仅需 180K H800 GPU 小时。总训练成本（预训练+上下文扩展+后训练）仅 2.788M H800 GPU 小时（约 558 万美元，按 2 美元/小时计）。预训练在 2048 卡 H800 集群上耗时不到 2 个月。
+*   **DeepSeek-V3:** 每训练 1T token 约需 180K H800 GPU 小时。预训练、上下文扩展和后训练合计使用 278.8 万 H800 GPU 小时。按每 GPU 小时 2 美元估算，正式训练成本为 557.6 万美元，不含前期研究和消融实验。预训练在 2048 张 H800 上耗时不到两个月。
 
 | 训练阶段 | H800 GPU 小时 | 预估成本 (美元) |
 | :--- | :---: | :---: |

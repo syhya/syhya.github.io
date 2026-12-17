@@ -122,18 +122,22 @@ DeepSeek-V3.2 将推理、智能体和人类对齐训练合并到一个 RL 阶�
 
 ### GRPO
 
-[GRPO](https://syhya.github.io/zh/posts/2025-01-27-deepseek-r1/#grpo) 是 DeepSeek 提出的一种高效 RL 算法，它通过组内相对优势估计来替代传统 PPO 中的价值模型。GRPO 通过最大化以下目标来优化策略模型 $\pi_\theta$：
+[GRPO](https://syhya.github.io/zh/posts/2025-01-27-deepseek-r1/#grpo) 用组内相对优势代替独立的价值模型。[DeepSeek-V3.2 第 3.1 节](https://arxiv.org/pdf/2512.02556#page=7) 对每个问题 \(q\) 用旧策略采样 \(G\) 个回答。回答 \(o_i\) 获得奖励 \(R_i\)，其每个 token 的优势为 \(\hat A_{i,t}=R_i-\frac1G\sum_{j=1}^G R_j\)。这里仅减去组均值。令 \(C_{i,t}\) 表示裁剪后的策略项，\(\widehat D_{i,t}\) 表示每个 token 的 KL 估计量，目标为
 
 $$
 \begin{aligned}
-\mathcal{J}_{\mathrm{GRPO}}(\theta)= & \mathbb{E}_{q \sim P(Q),\left\{o_i\right\}_{i=1}^G \sim \pi_{\mathrm{old}}(\cdot \mid q)}\left[\frac{1}{G} \sum_{i=1}^G \frac{1}{\left|o_i\right|} \sum_{t=1}^{\left|o_i\right|}\right. \\
-& \left.\min \left(r_{i, t}(\theta) \hat{A}_{i, t}, \operatorname{clip}\left(r_{i, t}(\theta), 1-\varepsilon, 1+\varepsilon\right) \hat{A}_{i, t}\right)-\beta \mathbb{D}_{\mathrm{KL}}\left(\pi_\theta\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)\right],
+C_{i,t}&=\min\left(r_{i,t}(\theta)\hat A_{i,t},\operatorname{clip}(r_{i,t}(\theta),1-\varepsilon,1+\varepsilon)\hat A_{i,t}\right),\\
+\mathcal{J}_{\mathrm{GRPO}}(\theta)
+&=\mathbb{E}_{q\sim P(Q),\,\{o_i\}_{i=1}^G\sim\pi_{\mathrm{old}}(\cdot\mid q)}
+\left[\frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_{t=1}^{|o_i|}
+\left(C_{i,t}-\beta\widehat D_{i,t}\right)\right].
 \end{aligned}
 $$
 
-其中重要性采样比率：
+给定前缀 \(h_{i,t}=(q,o_{i,\lt t})\)，重要性比率为
+
 $$
-r_{i, t}(\theta)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}
+r_{i,t}(\theta)=\frac{\pi_\theta(o_{i,t}\mid h_{i,t})}{\pi_{\mathrm{old}}(o_{i,t}\mid h_{i,t})}.
 $$
 
 但在大规模训练中，原始 GRPO 会遇到稳定性问题。DeepSeek-V3.2 中提出了四项关键改进。
@@ -142,30 +146,34 @@ $$
 
 1. **无偏 KL 估计 (Unbiased KL Estimate)**
 
-原始 GRPO 使用的 K3 估计器在某些情况下会产生系统性偏差。当采样的 token 在当前策略下的概率远低于参考策略时（$\pi_\theta\left(o_t \mid q, o_{&lt;t  }\right) \ll \pi_{\mathrm{ref}}\left(o_t \mid q, o_{&lt;t  }\right)$），梯度会变得异常大，导致训练不稳定。
+固定前缀时，K3 用当前策略采样的 token 可以无偏估计条件 KL 散度。训练时 token 来自旧策略，直接代入 K3 可能引入偏差。当 \(\pi_\theta(o_{i,t}\mid h_{i,t})\ll\pi_{\mathrm{ref}}(o_{i,t}\mid h_{i,t})\) 时，未校正的梯度可能很大。DeepSeek-V3.2 用重要性比率校正每个样本。
 
 $$
-\mathbb{D}_{\mathrm{KL}}\left(\pi_\theta\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}\left(\frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}-\log \frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}-1\right)
+\rho_{i,t}=\frac{\pi_{\mathrm{ref}}(o_{i,t}\mid h_{i,t})}{\pi_\theta(o_{i,t}\mid h_{i,t})},
+\qquad \widehat D_{i,t}=r_{i,t}(\theta)\left(\rho_{i,t}-\log\rho_{i,t}-1\right).
 $$
 
-通过在 K3 估计器中加入**当前策略 $\pi_\theta$ 与旧策略 $\pi_{\text{old}}$ 的 importance-sampling 比值**进行校正，使 KL（及其梯度）估计**无偏、收敛更稳定**，并可按领域需求**调节 KL 惩罚强度**（必要时弱化甚至省略）。
+若三个策略的条件分布具有相同的支持集，在旧策略下对下一个 token 取期望，就得到 \(D_{\mathrm{KL}}(\pi_\theta(\cdot\mid h_{i,t})\|\pi_{\mathrm{ref}}(\cdot\mid h_{i,t}))\)。对整个估计量求导，包括权重 \(r_{i,t}(\theta)\)，得到该条件 KL 梯度的无偏估计。训练中可按领域调整惩罚系数 \(\beta\)。
 
 2. **离策略序列掩码 (Off-Policy Sequence Masking)**
 
 $$
-\begin{aligned}
-\mathcal{J}_{\mathrm{GRPO}}(\theta)= & \mathbb{E}_{q \sim P(Q),\left\{o_{i}\right\}_{i=1}^{G} \sim \pi_{\mathrm{old}}(\cdot \mid q)}\left[\frac{1}{G} \sum_{i=1}^{G} \frac{1}{\left|o_{i}\right|} \sum_{t=1}^{\left|o_{i}\right|}\right. \\
-& \left.\min \left(r_{i, t}(\theta) \hat{A}_{i, t}, \operatorname{clip}\left(r_{i, t}(\theta), 1-\varepsilon, 1+\varepsilon\right) \hat{A}_{i, t}\right) M_{i, t}-\beta \mathbb{D}_{\mathrm{KL}}\left(\pi_{\theta}\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)\right],
-\end{aligned}
+\mathcal{J}_{\mathrm{GRPO}}(\theta)
+=\mathbb{E}_{q\sim P(Q),\,\{o_i\}_{i=1}^G\sim\pi_{\mathrm{old}}(\cdot\mid q)}
+\left[\frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_{t=1}^{|o_i|}
+\left(M_{i,t} C_{i,t}-\beta\widehat D_{i,t}\right)\right].
 $$
 
 $$
-M_{i,t} = \begin{cases} 0 & \text{if } \hat{A}_{i,t} < 0 \text{ and } \frac{1}{|o_i|}\sum_{t=1}^{|o_i|} \log\frac{\pi_{\text{old}}(o_{i,t}|q, o_{i,&lt;t  })}{\pi_\theta(o_{i,t}|q, o_{i,&lt;t  })} > \delta \\ 1 & \text{otherwise} \end{cases}
+M_{i,t}=\begin{cases}
+0 & \text{if }\hat A_{i,t}\lt 0 \text{ and }
+\displaystyle\frac{1}{|o_i|}\sum_{k=1}^{|o_i|}
+\log\frac{\pi_{\mathrm{old}}(o_{i,k}\mid h_{i,k})}{\pi_\theta(o_{i,k}\mid h_{i,k})}\gt\delta,\\
+1 & \text{otherwise}.
+\end{cases}
 $$
 
-
-为缓解多步更新与训练–推理不一致引入的离策略问题，在 GRPO 中引入[离策略序列掩码 (Off-Policy Sequence Masking)](https://yingru.notion.site/When-Speed-Kills-Stability-Demystifying-RL-Collapse-from-the-Training-Inference-Mismatch-271211a558b7808d8b12d403fd15edda)，仅对**负优势且策略分歧（KL）超过阈值**的序列进行屏蔽，从而抑制高度离策略负样本对优化的干扰。该机制在保留有效学习信号的同时显著提升了训练稳定性。
-
+[离策略序列掩码](https://arxiv.org/pdf/2512.02556#page=8)使用推理框架实际返回的采样概率 \(\pi_{\mathrm{old}}\)。仅当回答的优势为负，且采样轨迹上旧策略与当前策略的平均对数概率比超过阈值 \(\delta\) 时，才屏蔽该回答的策略项。KL 惩罚项仍然保留。
 
 3. **Keep Routing**
 
@@ -302,7 +310,7 @@ DeepSeekMath-V2 构建了一个三层验证架构，通过模型间的相互监�
 
 3. **专家标注**：随机抽样不同问题类型（如代数、数论）的证明，由数学专家根据评估标准对每个证明打分
 
-这个过程产生了初始 RL 数据集 $\mathcal{D}_v = \{(X_i, Y_i, s_i)\}$，其中每项包含问题 $X_i$、证明 $Y_i$ 和整体证明分数 $s_i \in \{0, 0.5, 1\}$。
+这个过程产生了初始 RL 数据集 \(\mathcal{D}_v = \{(X_i, Y_i, s_i)\}\)，其中每项包含问题 $X_i$、证明 $Y_i$ 和整体证明分数 \(s_i \in \{0, 0.5, 1\}\)。
 
 #### 验证器训练
 

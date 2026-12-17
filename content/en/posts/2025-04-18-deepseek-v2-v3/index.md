@@ -68,10 +68,10 @@ The following table lists the mathematical notations used in this article to hel
 | \( n \) | Total number of experts in MoE |
 | \( E_i \) | The \( i \)-th expert network |
 | \( G(\cdot) \) | Gating network function |
-| \( p_i \) | The \( i \)-th probability output by the gating network |
+| \( p_i \) | Mixture weight assigned to expert \(i\) by the gate |
 | \( H^{(i)}(x) \) | Gating score for expert \( i \) in Noisy Top-k Gating |
 | \( W_g, W_{\text{noise}} \) | Weight matrices for MoE gating network and noise network |
-| \( \epsilon \) | Standard Gaussian noise |
+| \( \epsilon_i \) | Standard Gaussian noise for expert \(i\) |
 | \( \text{softplus}(\cdot) \) | Softplus activation function |
 | \( k \) | Number of experts selected per token in MoE |
 | \( \text{topk}(\cdot, k) \) | Function selecting the top k largest values |
@@ -306,9 +306,9 @@ MoE design is inspired by [Ensemble learning](https://en.wikipedia.org/wiki/Ense
 
 A typical MoE layer includes the following components:
 
-*   **Experts:** A set of independent neural networks $\{E_1, E_2, ..., E_n\}$. Each expert network $E_i$ can be any type of neural network, such as an FFN, CNN, RNN, etc. The number of experts $n$ can be large, e.g., tens, hundreds, or even thousands.
-*   **Gating Network:** A trainable neural network $G$ that learns a probability distribution based on the input sample $x$ to decide which experts to activate. The gating network takes the input sample $x$ and outputs an $n$-dimensional probability vector $p = G(x) = [p_1, p_2, ..., p_n]$, where $p_i$ represents the probability of activating expert $E_i$.
-*   **Expert Output Aggregation:** Based on the probability distribution from the gating network, the outputs of the activated expert networks are weighted and summed to produce the final output $y$ of the MoE layer.
+* **Experts** are networks \(\{E_1, E_2, \ldots, E_n\}\) with separate parameters and compatible output shapes.
+* The **gating network** maps an input \(x\) to mixture weights \(p=G(x)=[p_1,\ldots,p_n]\). With the sparse gate below, only selected experts have nonzero weights, and \(\sum_i p_i=1\).
+* **Expert output aggregation** combines the expert outputs as \(y=\sum_{i=1}^n p_i E_i(x)\).
 
 ### Noisy Top-k Gating
 
@@ -319,13 +319,13 @@ To achieve sparse activation and improve expert load balancing, MoE typically em
     For an input sample $x$, the gating network first computes a gating score $H^{(i)}(x)$ for each expert. This score consists of a linear transformation and a noise term, formulated as:
 
     $$
-    H^{(i)}(x) =(x W_g)^{(i)} + \epsilon \cdot \text{softplus}\left((x W_{\text{noise}})^{(i)} \right), \quad \epsilon \sim \mathcal{N}(0, 1)
+    H^{(i)}(x) =(x W_g)^{(i)} + \epsilon_i \cdot \text{softplus}\left((x W_{\text{noise}})^{(i)} \right), \quad \epsilon_i \sim \mathcal{N}(0, 1)
     $$
 
     -   **Parameters:**
         -   $W_g \in \mathbb{R}^{d \times n}$: Trainable weight matrix of the gating network, where $d$ is the input feature dimension and $n$ is the number of experts.
         -   $W_{\text{noise}} \in \mathbb{R}^{d \times n}$: Weight matrix used to generate noise.
-        -   $\epsilon \sim \mathcal{N}(0, 1)$: Standard Gaussian noise, adding randomness to the gating.
+        -   \(\epsilon_i \sim \mathcal{N}(0,1)\) is sampled independently for each expert.
         -   $\text{softplus}(x) = \log(1 + e^x)$: Smooth activation function that keeps the scale of the Gaussian noise positive.
 
     The noise provides an exploration signal for gating and helps improve load balancing.
@@ -382,7 +382,7 @@ $$
 
 ### GShard
 
-**GShard** ([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668)) primarily focuses on sharding the MoE layer, distributing the expert networks $\{E_1, E_2, ..., E_n\}$ across multiple TPU devices. For instance, with $P$ TPU devices, the experts can be divided into $P$ groups, each assigned to one TPU device. Other layers of the Transformer model (e.g., self-attention, LayerNorm) are replicated across all TPU devices.
+**GShard** ([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668)) primarily focuses on sharding the MoE layer, distributing the expert networks \(\{E_1, E_2, \ldots, E_n\}\) across multiple TPU devices. For instance, with $P$ TPU devices, the experts can be divided into $P$ groups, each assigned to one TPU device. Other layers of the Transformer model (e.g., self-attention, LayerNorm) are replicated across all TPU devices.
 
 **GShard's Improved Gating Mechanism:**
 
@@ -934,7 +934,7 @@ Based on the implementation of **All-to-all communication** and the **FP8 traini
 ### Training Cost and Efficiency
 
 *   **DeepSeek-V2:** Compared to DeepSeek 67B (Dense), achieved 42.5% savings in training cost, 93.3% reduction in KV cache, and a 5.76x increase in maximum throughput.
-*   **DeepSeek-V3:** Extremely high training efficiency, requiring only 180K H800 GPU hours per 1T tokens trained. The total training cost (pre-training + context extension + post-training) was only 2.788M H800 GPU hours (approx. \$5.58 million, assuming \$2/hour). Pre-training took less than 2 months on the 2048 H800 GPU cluster.
+*   **DeepSeek-V3:** Training took about 180K H800 GPU-hours per trillion tokens. Pre-training, context extension and post-training used 2.788 million H800 GPU-hours in total. At USD 2 per GPU-hour, the estimated cost was USD 5.576 million, excluding prior research and ablations. Pre-training took less than two months on 2,048 H800 GPUs.
 
 | Training Stage     | H800 GPU Hours | Estimated Cost (USD) |
 | :----------------- | :------------: | :------------------: |

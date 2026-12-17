@@ -638,6 +638,8 @@ These Bellman equations form the basis for many reinforcement learning algorithm
   
     - **Explanation**: The TD(0) update moves the value function \(V(S_t)\) in the direction of the TD target. If the TD error is positive, it means the current estimate \(V(S_t)\) is lower than the TD target, so we increase \(V(S_t)\). If the TD error is negative, we decrease \(V(S_t)\).
 
+Both updates below use the tabular conventions in [Sutton and Barto, Eqs. (6.7) and (6.8)](https://web.stanford.edu/class/psych209/Readings/SuttonBartoRL.pdf#page=155). For a terminal transition, the target is just \(R_{t+1}\). Set the next-state value to zero and end the episode after the update.
+
 - **SARSA: On-Policy TD Control**
   - **SARSA (State-Action-Reward-State-Action)** is an **on-policy** TD control algorithm for learning action-value functions \(Q_\pi(s,a)\). It learns the Q-function for the policy that is being used to explore the environment. "On-policy" means that SARSA learns about the policy it is currently following.
     - **SARSA Algorithm**:
@@ -647,13 +649,12 @@ These Bellman equations form the basis for many reinforcement learning algorithm
          - Choose action \(A_t\) using a policy derived from \(Q\) (e.g., \(\epsilon\)-greedy).
          - Repeat for each step of episode:
            1. Take action \(A_t\), observe reward \(R_{t+1}\) and next state \(S_{t+1}\).
-           2. Choose next action \(A_{t+1}\) using policy derived from \(Q\) (e.g., \(\epsilon\)-greedy).
+           2. If \(S_{t+1}\) is nonterminal, choose \(A_{t+1}\) using the same policy (e.g., \(\epsilon\)-greedy).
            3. Update Q-value for state-action pair \((S_t, A_t)\):
               \[
-              Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \Bigl(R_{t+1} 
-              + \gamma Q(S_{t+1}, A_{t+1}) - Q(S_t, A_t)\Bigr).
+              Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \Bigl(R_{t+1} + \gamma Q(S_{t+1}, A_{t+1}) - Q(S_t, A_t)\Bigr).
               \]
-           4. \(S_t \leftarrow S_{t+1}\), \(A_t \leftarrow A_{t+1}\).
+           4. If the episode continues, advance to \(S_{t+1}, A_{t+1}\).
          - Until \(S_{t+1}\) is terminal.
     - **Explanation**: SARSA updates the Q-value for the state-action pair \((S_t, A_t)\) based on the reward \(R_{t+1}\) and the Q-value of the next state-action pair \((S_{t+1}, A_{t+1})\). The action \(A_{t+1}\) is chosen using the same policy that is being evaluated and improved, hence "on-policy".
 
@@ -668,10 +669,9 @@ These Bellman equations form the basis for many reinforcement learning algorithm
            2. Take action \(A_t\), observe reward \(R_{t+1}\) and next state \(S_{t+1}\).
            3. Update Q-value for state-action pair \((S_t, A_t)\):
               \[
-              Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \Bigl(R_{t+1} 
-              + \gamma \max_{a'} Q(S_{t+1}, a') - Q(S_t, A_t)\Bigr).
+              Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \Bigl(R_{t+1} + \gamma \max_{a'} Q(S_{t+1}, a') - Q(S_t, A_t)\Bigr).
               \]
-           4. \(S_t \leftarrow S_{t+1}\).
+           4. If the episode continues, advance to \(S_{t+1}\).
          - Until \(S_{t+1}\) is terminal.
     - **Explanation**: Q-learning updates the Q-value for \((S_t, A_t)\) based on the reward \(R_{t+1}\) and the **maximum** Q-value achievable in the next state \(S_{t+1}\), regardless of which action is actually taken in \(S_{t+1}\). This "max" operation makes Q-learning off-policy because it learns about the optimal policy while potentially following a different behavior policy for exploration.
 

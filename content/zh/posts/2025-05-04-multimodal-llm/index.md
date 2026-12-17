@@ -139,9 +139,9 @@ math: true
     \[ z_0 = [x_{class}; z_p^1; z_p^2; \dots; z_p^{N_{patches}}] + E_{pos}, \quad E \in \mathbb{R}^{(P^2 \cdot C) \times D}, E_{pos} \in \mathbb{R}^{(N_{patches}+1) \times D} \]
     通常还会添加一个可学习的 `[class]` 标记嵌入 \( x_{class} \)，其在 Transformer 输出端的对应向量用于图像分类任务。
 4.  **Transformer 编码器:** 将添加了位置编码的图像块嵌入序列输入到标准的 Transformer 编码器中。编码器由多层 **多头自注意力 (Multi-Head Self-Attention, MSA)** 和 **前馈网络 (Feed Forward Network, FFN)** 组成。
-    *   **MSA:** 捕捉图像块之间的全局依赖关系。对于输入序列 \( Z_{l-1} \)，自注意力计算如下：
+    *   在 [ViT](https://arxiv.org/pdf/2010.11929#page=13) 中，**多头自注意力（MSA）** 使用归一化后的输入 \(X=\mathrm{LN}(Z_{l-1})\)。每个头分别计算查询 \(Q=XW_Q\)、键 \(K=XW_K\) 和值 \(V=XW_V\)。单个头的输出为
         \[ \text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V \]
-        其中 \( Q = Z_{l-1}W_Q, K = Z_{l-1}W_K, V = Z_{l-1}W_V \) 是查询、键、值矩阵，\( d_k \) 是键向量的维度。多头注意力将 \( Q, K, V \) 拆分成多个头并行计算注意力，然后拼接结果。
+        其中 \(d_k\) 表示每个头中键向量的维度。各个头的输出拼接后再经过一次线性投影。
     *   **FFN:** 通常由两个线性层和一个非线性激活函数（如 GELU）组成。
     每一层的计算可以表示为：
     \[ Z'_l = \text{MSA}(\text{LN}(Z_{l-1})) + Z_{l-1} \]
@@ -746,13 +746,13 @@ Qwen2.5-VL 在 Qwen2-VL 的基础上进行了多项优化，主要包括：
 *   **后训练:**
     1.  **联合 SFT:** 使用 ChatML 格式，在混合文本和多模态指令数据上进行微调 (先 32K 再 128K 上下文)。
     2.  **Long CoT SFT:** 使用少量高质量长 CoT 数据进行 SFT，激活长链推理能力。
-    3.  **强化学习:** 采用与 **Kimi k1.5** 模型([Kimi Team, 2025](https://arxiv.org/abs/2501.12599)) 相同的**在线策略镜像下降（Online Policy Mirror Descent）** 算法进行训练。此阶段旨在通过强化学习进一步提升模型的复杂推理和规划能力（如错误识别、回溯、解决方案优化），使其能利用长思维链上下文进行隐式搜索，从而逼近显式规划算法的效果，同时保持自回归生成的简洁性。
-        *   **核心目标:** 优化策略模型 $\pi_{\theta}$，使其针对问题 $x \in \mathcal{D}$ 生成的思维链 $z$ 和最终答案 $y$ 能够最大化基于基准答案 $y^*$ 的奖励期望：
+    3.  **强化学习:** Kimi-VL 借鉴 [Kimi k1.5](https://arxiv.org/abs/2501.12599)，使用在线策略镜像下降算法的一种变体。此阶段旨在通过强化学习进一步提升模型的复杂推理和规划能力（如错误识别、回溯、解决方案优化），使其能利用长思维链上下文进行隐式搜索，从而逼近显式规划算法的效果，同时保持自回归生成的简洁性。
+        *   **核心目标** 给定数据集 \(\mathcal D\) 中的问题 \(x\) 和标准答案 \(y^{*}\)，策略 \(\pi_\theta\) 生成推理过程 \(z\) 和答案 \(y\)。先看 [Kimi-VL 式 (1)](https://arxiv.org/html/2504.07491v1#S2.E1) 中的期望奖励部分，下文再加入 KL 正则项。
 
             $$
-            \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D},(y, z) \sim \pi_{\theta}}\left[r\left(x, y, y^{*}\right)\right]
+            \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D},(y, z) \sim \pi_{\theta}(\cdot\mid x)}\left[r\left(x, y, y^{*}\right)\right]
             $$
-            其中 $r(x, y, y^*)$ 通常为 0 或 1 的正确性奖励。
+            其中 \(r(x,y,y^{*})\in\{0,1\}\) 表示答案是否正确。
 
         *   **奖励机制:**
             *   **正确性奖励 ($r$):** 主要基于最终答案 $y$ 的正确性，判断方式依据任务类型：
@@ -769,7 +769,7 @@ Qwen2.5-VL 在 Qwen2-VL 的基础上进行了多项优化，主要包括：
         *   **训练特点:**
             *   **算法:** 基于在线策略镜像下降，训练过程是迭代的。在第 $i$ 轮迭代中，使用当前模型 $\pi_{\theta_i}$ 作为参考策略，优化以下带相对熵（KL散度）正则化的目标：
                 $$
-                \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D}}\left[\mathbb{E}_{(y, z) \sim \pi_{\theta}}\left[r\left(x, y, y^{*}\right)\right]-\tau \operatorname{KL}\left(\pi_{\theta}(x) \| \pi_{\theta_{i}}(x)\right)\right]
+                \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D}}\left[\mathbb{E}_{(y, z) \sim \pi_{\theta}(\cdot\mid x)}\left[r\left(x, y, y^{*}\right)\right]-\tau \operatorname{KL}\left(\pi_{\theta}(\cdot\mid x) \| \pi_{\theta_{i}}(\cdot\mid x)\right)\right]
                 $$
                 其中 $\tau > 0$ 是控制正则化强度的参数。
             *   **优化:** 实际更新使用离策略（off-policy）数据（即从参考策略 $\pi_{\theta_i}$ 采样）和近似梯度。对于每个问题 $x$，从 $\pi_{\theta_i}$ 采样 $k$ 个回答 $(y_j, z_j)$，计算经验平均奖励 $\bar{r} = \frac{1}{k}\sum_{j=1}^{k} r(x, y_j, y^*)$ 作为基准（baseline）。模型参数 $\theta$ 的梯度近似为：

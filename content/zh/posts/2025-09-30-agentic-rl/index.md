@@ -218,7 +218,7 @@ $$
 \mathcal{J}_{\mathrm{PPO}}(\theta)=\mathbb{E}_{x \sim \mathcal{D}, y \sim \pi_{\theta_{\text {old }}}(\cdot \mid x)}\left[\frac{1}{|y|} \sum_{t=1}^{|y|} \min \left(w_t(\theta) \widehat{A}_t, \operatorname{clip}\left(w_t(\theta), 1-\varepsilon, 1+\varepsilon\right) \widehat{A}_t\right)\right]
 $$
 
-其中，token $y_{t}$ 的重要性比率定义为 $w_t(\theta)=\frac{\pi_\theta\left(y_t \mid x, y_{<t}\right)}{\pi_{\theta_{\text {old }}}\left(y_t \mid x, y_{<t}\right)}$，$y_{t}$ 的优势 $\widehat{A}_{t}$ 由另一个 Critic 模型估计得到，$\varepsilon$ 是重要性比率的裁剪范围。
+其中，token $y_{t}$ 的重要性比率定义为 $w_t(\theta)=\frac{\pi_\theta\left(y_t \mid x, y_{\lt t}\right)}{\pi_{\theta_{\text {old }}}\left(y_t \mid x, y_{\lt t}\right)}$，$y_{t}$ 的优势 $\widehat{A}_{t}$ 由另一个 Critic 模型估计得到，$\varepsilon$ 是重要性比率的裁剪范围。
 
 
 ### GRPO
@@ -232,10 +232,10 @@ $$
 token $y_{i, t}$ 的重要性比率和优势分别为：
 
 $$
-w_{i, t}(\theta)=\frac{\pi_{\theta}\left(y_{i, t} \mid x, y_{i,&lt;t}\right)}{\pi_{\theta_{\text{old}}}\left(y_{i, t} \mid x, y_{i,&lt;t}\right)}, \quad \widehat{A}_{i, t}=\widehat{A}_{i}=\frac{r\left(x, y_{i}\right)-\operatorname{mean}\left(\left\{r\left(x, y_{i}\right)\right\}_{i=1}^{G}\right)}{\operatorname{std}\left(\left\{r\left(x, y_{i}\right)\right\}_{i=1}^{G}\right)},
+w_{i, t}(\theta)=\frac{\pi_{\theta}\left(y_{i, t} \mid x, y_{i,\lt t}\right)}{\pi_{\theta_{\text{old}}}\left(y_{i, t} \mid x, y_{i,\lt t}\right)}, \quad \widehat{A}_{i, t}=\widehat{A}_{i}=\frac{r\left(x, y_{i}\right)-\operatorname{mean}\left(\left\{r\left(x, y_{i}\right)\right\}_{i=1}^{G}\right)}{\operatorname{std}\left(\left\{r\left(x, y_{i}\right)\right\}_{i=1}^{G}\right)},
 $$
 
-$y_{i}$ 内的所有 token 共享相同的优势 $\widehat{A}_{i}$, $G$ 表示每个查询 $x$ 生成的输出数量（即组大小）。
+这里采用结果监督。每个问题 \(x\) 采样 \(G\) 个回答，同一回答 \(y_i\) 中的所有 token 共享优势 \(\widehat A_i\)。这里和下文 GSPO 的标准化公式都假设组内奖励的标准差非零。
 
 ### GSPO
 
@@ -256,7 +256,7 @@ $$
 而序列级的重要性比率 $s_i(\theta)$ 定义为：
 
 $$
-s_i(\theta)=\left(\frac{\pi_\theta\left(y_i \mid x\right)}{\pi_{\theta_{\text{old}}}\left(y_i \mid x\right)}\right)^{\frac{1}{\left|y_i\right|}}=\exp \left(\frac{1}{\left|y_i\right|} \sum_{t=1}^{\left|y_i\right|} \log \frac{\pi_\theta\left(y_{i, t} \mid x, y_{i,&lt;t}\right)}{\pi_{\theta_{\text{old}}}\left(y_{i, t} \mid x, y_{i,&lt;t}\right)}\right)
+s_i(\theta)=\left(\frac{\pi_\theta\left(y_i \mid x\right)}{\pi_{\theta_{\text{old}}}\left(y_i \mid x\right)}\right)^{\frac{1}{\left|y_i\right|}}=\exp \left(\frac{1}{\left|y_i\right|} \sum_{t=1}^{\left|y_i\right|} \log \frac{\pi_\theta\left(y_{i, t} \mid x, y_{i,\lt t}\right)}{\pi_{\theta_{\text{old}}}\left(y_{i, t} \mid x, y_{i,\lt t}\right)}\right)
 $$
 
 它对 **整个序列** 应用裁剪，而不是对单个 token 裁剪，使优化与序列级奖励保持一致。这里采用了 **长度归一化** 来降低方差并控制 $s_i(\theta)$ 的数值范围，否则少量 token 的概率变化就可能导致比率剧烈波动，同时不同长度的响应也会导致不一致的裁剪范围。需要注意的是，由于重要性比率定义不同，GSPO 与 GRPO 的裁剪范围数量级通常并不相同。

@@ -96,7 +96,7 @@ In deep learning training, **Data Parallelism (DP)** is the most commonly used p
 The following shows the **data parallelism** workflow:
 
 1. **Dataset Partitioning**
-   Divide the training dataset $D$ into $N$ non-overlapping subsets $\{D_1, D_2, \dots, D_N\}$, where $N$ is the number of GPUs. Usually, it is ensured that the size of each subset is similar to achieve load balancing.
+   Divide the training dataset $D$ into $N$ non-overlapping subsets \(\{D_1, D_2, \dots, D_N\}\), where $N$ is the number of GPUs. Usually, it is ensured that the size of each subset is similar to achieve load balancing.
 
 2. **Model Replication**
    Replicate a complete copy of the model parameters $\theta$ on each GPU. At the beginning of training, these parameters are the same on each GPU.
@@ -105,21 +105,23 @@ The following shows the **data parallelism** workflow:
    Distribute subset $D_i$ to the $i$-th GPU, allowing it to be stored locally and used for subsequent calculations.
 
 4. **Local Forward Propagation**
-   Each GPU performs forward propagation based on its local data subset $D_i$ to obtain the local loss $L_i(\theta, D_i)$.
+   At each step, GPU \(i\) draws a local batch \(B_i\) from \(D_i\) and computes the mean loss \(L_i(\theta,B_i)\) over its examples.
 
 5. **Local Backward Propagation**
    Each GPU performs backward propagation based on the local loss $L_i$ to calculate the local gradient
 
    $$
-     g_i = \nabla_{\theta} L_i(\theta, D_i).
+     g_i = \nabla_{\theta} L_i(\theta, B_i).
    $$
 
 6. **Gradient Synchronization**
-   Gradient synchronization (usually All-Reduce) is performed between GPUs to aggregate all local gradients $\{g_1, g_2, \ldots, g_N\}$ to obtain the global average gradient
+   With equal local batch sizes, [averaging the local gradients](https://arxiv.org/pdf/1706.02677#page=3) \(\{g_1, g_2, \ldots, g_N\}\) via All-Reduce gives the mean gradient over the global batch.
 
    $$
      \bar{g} = \frac{1}{N} \sum_{i=1}^{N} g_i.
    $$
+
+   For unequal local batch sizes, use \(\bar g=\sum_i |B_i|g_i/\sum_i |B_i|\) to give each example equal weight.
 
 7. **Parameter Update**
    Each GPU uses the global average gradient $\bar{g}$ to update its local model parameters:
@@ -424,9 +426,9 @@ MoE's design inspiration comes from **Ensemble learning**, a technology that dec
 
 A typical MoE contains the following components:
 
-* **Expert Networks:** A set of independent neural networks $\{E_1, E_2, ..., E_n\}$. Each expert network $E_i$ can be any type of neural network, such as FFN, CNN, RNN, etc. The number of expert networks $n$ can be very large, such as dozens, hundreds, or even thousands.
-* **Gating Network:** A trainable neural network $G$ used to learn a probability distribution based on the input sample $x$ to determine which experts to activate. The input of the gating network is the input sample $x$, and the output is an $n$-dimensional probability vector $p = G(x) = [p_1, p_2, ..., p_n]$, where $p_i$ represents the probability of activating expert $E_i$.
-* **Expert Output Aggregation:** According to the output probability distribution of the gating network, the outputs of the activated expert networks are weighted and summed to obtain the final output $y$ of the MoE layer.
+* **Experts** are networks \(\{E_1, E_2, \ldots, E_n\}\) with separate parameters and compatible output shapes.
+* The **gating network** maps an input \(x\) to mixture weights \(p=G(x)=[p_1,\ldots,p_n]\). With the sparse gate below, only selected experts have nonzero weights, and \(\sum_i p_i=1\).
+* **Expert output aggregation** combines the expert outputs as \(y=\sum_{i=1}^n p_i E_i(x)\).
 
 ### Noisy Top-k Gating
 
@@ -437,13 +439,13 @@ To achieve sparse activation and improve expert load balancing, MoE usually adop
 For an input sample $x$, the gating network first calculates the gating score $H^{(i)}(x)$ for each expert. This score consists of two parts: linear transformation and noise term, as shown in the formula:
 
 $$
-H^{(i)}(x) =(x W_g)^{(i)} + \epsilon \cdot \text{softplus}\left((x W_{\text{noise}})^{(i)} \right), \quad \epsilon \sim \mathcal{N}(0, 1)
+H^{(i)}(x) =(x W_g)^{(i)} + \epsilon_i \cdot \text{softplus}\left((x W_{\text{noise}})^{(i)} \right), \quad \epsilon_i \sim \mathcal{N}(0, 1)
 $$
 
 - **Parameter Description**:
   - $W_g \in \mathbb{R}^{d \times n}$: Trainable weight matrix of the gating network, where $d$ is the input feature dimension and $n$ is the number of experts.
   - $W_{\text{noise}} \in \mathbb{R}^{d \times n}$: Weight matrix used to generate noise.
-  - $\epsilon \sim \mathcal{N}(0, 1)$: Standard Gaussian noise, increasing gating randomness.
+  - \(\epsilon_i \sim \mathcal{N}(0,1)\) is sampled independently for each expert.
   - $\text{softplus}(x) = \log(1 + e^x)$: Smooth activation function that keeps the scale of the Gaussian noise positive.
 
 The noise provides an exploration signal for gating and helps improve load balancing.
@@ -500,7 +502,7 @@ $$
 
 ### GShard
 
-GShard ([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668)) mainly shards the MoE layer, distributing the expert networks $\{E_1, E_2, ..., E_n\}$ in the MoE layer to multiple TPU devices. For example, if there are $P$ TPU devices, the expert networks can be divided into $P$ groups, and each group of expert networks is assigned to a TPU device. Other layers of the Transformer model (such as self-attention layer, LayerNorm layer) are replicated on all TPU devices.
+GShard ([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668)) mainly shards the MoE layer, distributing the expert networks \(\{E_1, E_2, \ldots, E_n\}\) in the MoE layer to multiple TPU devices. For example, if there are $P$ TPU devices, the expert networks can be divided into $P$ groups, and each group of expert networks is assigned to a TPU device. Other layers of the Transformer model (such as self-attention layer, LayerNorm layer) are replicated on all TPU devices.
 
 **Improved Gating Mechanism of GShard:**
 

@@ -138,9 +138,9 @@ The development of multimodal large models is driven by a series of technologies
     \[ z_0 = [x_{class}; z_p^1; z_p^2; \dots; z_p^{N_{patches}}] + E_{pos}, \quad E \in \mathbb{R}^{(P^2 \cdot C) \times D}, E_{pos} \in \mathbb{R}^{(N_{patches}+1) \times D} \]
     Often, a learnable `[class]` token embedding \( x_{class} \) is also added. Its corresponding vector at the Transformer's output is used for image classification tasks.
 4.  **Transformer Encoder:** Feed the sequence of patch embeddings with added position encodings into a standard Transformer encoder. The encoder consists of multiple layers of **Multi-Head Self-Attention (MSA)** and **Feed Forward Network (FFN)**.
-    *   **MSA:** Captures global dependencies between image patches. For an input sequence \( Z_{l-1} \), the self-attention is computed as:
+    *   In [ViT](https://arxiv.org/pdf/2010.11929#page=13), **multi-head self-attention (MSA)** takes the normalized input \(X=\mathrm{LN}(Z_{l-1})\). Each head projects it into queries \(Q=XW_Q\), keys \(K=XW_K\) and values \(V=XW_V\). The output of one head is
         \[ \text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V \]
-        where \( Q = Z_{l-1}W_Q, K = Z_{l-1}W_K, V = Z_{l-1}W_V \) are the query, key, and value matrices, and \( d_k \) is the dimension of the key vectors. Multi-head attention splits \( Q, K, V \) into multiple heads, computes attention in parallel, and then concatenates the results.
+        where \(d_k\) is the key dimension per head. The layer concatenates the outputs of all heads and applies a final linear projection.
     *   **FFN:** Typically consists of two linear layers and a non-linear activation function (e.g., GELU).
     The computation in each layer can be represented as:
     \[ Z'_l = \text{MSA}(\text{LN}(Z_{l-1})) + Z_{l-1} \]
@@ -730,12 +730,13 @@ As shown in the figure below, Qwen2.5-Omni adopts the **Thinker-Talker** archite
 *   **Post-Training:**
     1.  **Joint SFT:** Use ChatML format, fine-tune on mixed text and multimodal instruction data (first 32K then 128K context).
     2.  **Long CoT SFT:** Perform SFT using a small amount of high-quality long CoT data to activate long-chain reasoning capabilities.
-    3.  **Reinforcement Learning:** Employ the same Online Policy Mirror Descent algorithm used for the **Kimi k1.5** model ([Kimi Team, 2025](https://arxiv.org/abs/2501.12599)) for training. This stage aims to further enhance the model's complex reasoning and planning abilities (e.g., error identification, backtracking, solution optimization) through reinforcement learning, enabling it to utilize long Chain-of-Thought (long CoT) context for implicit search, thereby approximating the effectiveness of explicit planning algorithms while maintaining the simplicity of autoregressive generation.
-        *   **Core Objective:** Optimize the policy model $\pi_{\theta}$ such that for a question $x \in \mathcal{D}$, the generated chain-of-thought $z$ and final answer $y$ maximize the expected reward based on the ground truth answer $y^*$:
+    3.  **Reinforcement Learning:** Kimi-VL uses a variant of online policy mirror descent, following [Kimi k1.5](https://arxiv.org/abs/2501.12599). This stage aims to further enhance the model's complex reasoning and planning abilities (e.g., error identification, backtracking, solution optimization) through reinforcement learning, enabling it to utilize long Chain-of-Thought (long CoT) context for implicit search, thereby approximating the effectiveness of explicit planning algorithms while maintaining the simplicity of autoregressive generation.
+        *   The **core objective** maximizes expected reward. Given a problem \(x\) and its reference answer \(y^{*}\) from \(\mathcal D\), the policy \(\pi_\theta\) generates a reasoning trace \(z\) and an answer \(y\) conditioned on \(x\). The expected reward term in [Kimi-VL, Eq. (1)](https://arxiv.org/html/2504.07491v1#S2.E1) is shown here. The full objective below includes KL regularization.
+
             $$
-            \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D},(y, z) \sim \pi_{\theta}}\left[r\left(x, y, y^{*}\right)\right]
+            \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D},(y, z) \sim \pi_{\theta}(\cdot\mid x)}\left[r\left(x, y, y^{*}\right)\right]
             $$
-            where $r(x, y, y^*)$ is typically a correctness reward of 0 or 1.
+            Here \(r(x,y,y^{*})\in\{0,1\}\) indicates whether the answer is correct.
 
         *   **Reward Mechanism:**
             *   **Correctness Reward ($r$):** Primarily based on the correctness of the final answer $y$, judged according to the task type:
@@ -751,7 +752,7 @@ As shown in the figure below, Qwen2.5-Omni adopts the **Thinker-Talker** archite
         *   **Training Characteristics:**
             *   **Algorithm:** Based on **Online Policy Mirror Descent**, the training process is iterative. In iteration $i$, the current model $\pi_{\theta_i}$ is used as the reference policy to optimize the following objective with relative entropy (KL divergence) regularization:
                 $$
-                \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D}}\left[\mathbb{E}_{(y, z) \sim \pi_{\theta}}\left[r\left(x, y, y^{*}\right)\right]-\tau \operatorname{KL}\left(\pi_{\theta}(x) \| \pi_{\theta_{i}}(x)\right)\right]
+                \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D}}\left[\mathbb{E}_{(y, z) \sim \pi_{\theta}(\cdot\mid x)}\left[r\left(x, y, y^{*}\right)\right]-\tau \operatorname{KL}\left(\pi_{\theta}(\cdot\mid x) \| \pi_{\theta_{i}}(\cdot\mid x)\right)\right]
                 $$
                 where $\tau > 0$ controls the regularization strength.
             *   **Optimization:** Actual updates use off-policy data (i.e., sampled from the reference policy $\pi_{\theta_i}$) and approximate gradients. For each question $x$, sample $k$ responses $(y_j, z_j)$ from $\pi_{\theta_i}$, calculate the empirical average reward $\bar{r} = \frac{1}{k}\sum_{j=1}^{k} r(x, y_j, y^*)$ as a baseline. The gradient of the model parameters $\theta$ is approximated as:

@@ -120,18 +120,22 @@ Reward design:
 
 ### GRPO
 
-[GRPO](https://syhya.github.io/posts/2025-01-27-deepseek-r1/#grpo) is an efficient RL algorithm proposed by DeepSeek that replaces the value model in traditional PPO with group-relative advantage estimation. GRPO optimizes the policy model $\pi_\theta$ by maximizing the following objective:
+[GRPO](https://syhya.github.io/posts/2025-01-27-deepseek-r1/#grpo) uses group-relative advantages in place of a separate value model. In [DeepSeek-V3.2, Section 3.1](https://arxiv.org/pdf/2512.02556#page=7), the old policy samples \(G\) responses to each question \(q\). Every token in response \(o_i\) shares the mean-centered advantage \(\hat A_{i,t}=R_i-\frac1G\sum_{j=1}^G R_j\), where \(R_i\) is the response reward. Write \(C_{i,t}\) for the clipped policy term and \(\widehat D_{i,t}\) for the per-token KL estimate. The objective is
 
 $$
 \begin{aligned}
-\mathcal{J}_{\mathrm{GRPO}}(\theta)= & \mathbb{E}_{q \sim P(Q),\left\{o_i\right\}_{i=1}^G \sim \pi_{\mathrm{old}}(\cdot \mid q)}\left[\frac{1}{G} \sum_{i=1}^G \frac{1}{\left|o_i\right|} \sum_{t=1}^{\left|o_i\right|}\right. \\
-& \left.\min \left(r_{i, t}(\theta) \hat{A}_{i, t}, \operatorname{clip}\left(r_{i, t}(\theta), 1-\varepsilon, 1+\varepsilon\right) \hat{A}_{i, t}\right)-\beta \mathbb{D}_{\mathrm{KL}}\left(\pi_\theta\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)\right],
+C_{i,t}&=\min\left(r_{i,t}(\theta)\hat A_{i,t},\operatorname{clip}(r_{i,t}(\theta),1-\varepsilon,1+\varepsilon)\hat A_{i,t}\right),\\
+\mathcal{J}_{\mathrm{GRPO}}(\theta)
+&=\mathbb{E}_{q\sim P(Q),\,\{o_i\}_{i=1}^G\sim\pi_{\mathrm{old}}(\cdot\mid q)}
+\left[\frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_{t=1}^{|o_i|}
+\left(C_{i,t}-\beta\widehat D_{i,t}\right)\right].
 \end{aligned}
 $$
 
-where the importance sampling ratio is:
+For the prefix \(h_{i,t}=(q,o_{i,\lt t})\), the importance ratio is
+
 $$
-r_{i, t}(\theta)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}
+r_{i,t}(\theta)=\frac{\pi_\theta(o_{i,t}\mid h_{i,t})}{\pi_{\mathrm{old}}(o_{i,t}\mid h_{i,t})}.
 $$
 
 However, in large-scale training, vanilla GRPO encounters stability issues. DeepSeek-V3.2 proposes four key improvements.
@@ -140,28 +144,34 @@ However, in large-scale training, vanilla GRPO encounters stability issues. Deep
 
 1. **Unbiased KL Estimate**
 
-The K3 estimator used in vanilla GRPO can produce systematic bias in certain cases. When sampled tokens have much lower probability under the current policy than the reference policy ($\pi_\theta\left(o_t \mid q, o_{&lt;t  }\right) \ll \pi_{\mathrm{ref}}\left(o_t \mid q, o_{&lt;t  }\right)$), gradients become abnormally large, causing training instability.
+At a fixed prefix, K3 gives an unbiased estimate of the conditional KL divergence when tokens come from the current policy. Directly using samples from the old policy can introduce bias. The uncorrected gradient can be particularly large when \(\pi_\theta(o_{i,t}\mid h_{i,t})\ll\pi_{\mathrm{ref}}(o_{i,t}\mid h_{i,t})\). DeepSeek-V3.2 weights each sample by its importance ratio.
 
 $$
-\mathbb{D}_{\mathrm{KL}}\left(\pi_\theta\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}\left(\frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}-\log \frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}-1\right)
+\rho_{i,t}=\frac{\pi_{\mathrm{ref}}(o_{i,t}\mid h_{i,t})}{\pi_\theta(o_{i,t}\mid h_{i,t})},
+\qquad \widehat D_{i,t}=r_{i,t}(\theta)\left(\rho_{i,t}-\log\rho_{i,t}-1\right).
 $$
 
-By incorporating the **importance-sampling ratio between current policy $\pi_\theta$ and old policy $\pi_{\text{old}}$** to correct the K3 estimator, the KL (and its gradient) estimation becomes **unbiased with more stable convergence**, and allows **domain-specific adjustment of KL penalty strength** (weakening or even omitting when necessary).
+Assuming common support for all three policies, the expectation over the next token under the old policy equals \(D_{\mathrm{KL}}(\pi_\theta(\cdot\mid h_{i,t})\|\pi_{\mathrm{ref}}(\cdot\mid h_{i,t}))\). Differentiating the entire estimate, including \(r_{i,t}(\theta)\), yields an unbiased gradient for this conditional KL. The penalty coefficient \(\beta\) can vary by domain.
 
 2. **Off-Policy Sequence Masking**
 
 $$
-\begin{aligned}
-\mathcal{J}_{\mathrm{GRPO}}(\theta)= & \mathbb{E}_{q \sim P(Q),\left\{o_{i}\right\}_{i=1}^{G} \sim \pi_{\mathrm{old}}(\cdot \mid q)}\left[\frac{1}{G} \sum_{i=1}^{G} \frac{1}{\left|o_{i}\right|} \sum_{t=1}^{\left|o_{i}\right|}\right. \\
-& \left.\min \left(r_{i, t}(\theta) \hat{A}_{i, t}, \operatorname{clip}\left(r_{i, t}(\theta), 1-\varepsilon, 1+\varepsilon\right) \hat{A}_{i, t}\right) M_{i, t}-\beta \mathbb{D}_{\mathrm{KL}}\left(\pi_{\theta}\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)\right],
-\end{aligned}
+\mathcal{J}_{\mathrm{GRPO}}(\theta)
+=\mathbb{E}_{q\sim P(Q),\,\{o_i\}_{i=1}^G\sim\pi_{\mathrm{old}}(\cdot\mid q)}
+\left[\frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_{t=1}^{|o_i|}
+\left(M_{i,t} C_{i,t}-\beta\widehat D_{i,t}\right)\right].
 $$
 
 $$
-M_{i,t} = \begin{cases} 0 & \text{if } \hat{A}_{i,t} < 0 \text{ and } \frac{1}{|o_i|}\sum_{t=1}^{|o_i|} \log\frac{\pi_{\text{old}}(o_{i,t}|q, o_{i,&lt;t  })}{\pi_\theta(o_{i,t}|q, o_{i,&lt;t  })} > \delta \\ 1 & \text{otherwise} \end{cases}
+M_{i,t}=\begin{cases}
+0 & \text{if }\hat A_{i,t}\lt 0 \text{ and }
+\displaystyle\frac{1}{|o_i|}\sum_{k=1}^{|o_i|}
+\log\frac{\pi_{\mathrm{old}}(o_{i,k}\mid h_{i,k})}{\pi_\theta(o_{i,k}\mid h_{i,k})}\gt\delta,\\
+1 & \text{otherwise}.
+\end{cases}
 $$
 
-To mitigate off-policy issues introduced by multi-step updates and training-inference inconsistency, [Off-Policy Sequence Masking](https://yingru.notion.site/When-Speed-Kills-Stability-Demystifying-RL-Collapse-from-the-Training-Inference-Mismatch-271211a558b7808d8b12d403fd15edda) is introduced in GRPO, masking only sequences with **negative advantage and policy divergence (KL) exceeding a threshold**, thereby suppressing interference from highly off-policy negative samples on optimization. This mechanism significantly improves training stability while retaining effective learning signals.
+[Off-policy sequence masking](https://arxiv.org/pdf/2512.02556#page=8) uses the sampling probabilities \(\pi_{\mathrm{old}}\) returned by the inference engine. It masks the policy term only when the response has negative advantage and the mean log ratio of old to current probabilities along that response exceeds \(\delta\). The KL penalty remains active.
 
 3. **Keep Routing**
 
@@ -296,7 +306,7 @@ The team constructed initial training data through the following process:
 
 3. **Expert Annotation**: Randomly sampled proofs across different problem types (e.g., algebra, number theory) and had mathematical experts score each proof according to evaluation criteria
 
-This process produced an initial RL dataset $\mathcal{D}_v = \{(X_i, Y_i, s_i)\}$, where each item contains problem $X_i$, proof $Y_i$, and overall proof score $s_i \in \{0, 0.5, 1\}$.
+This process produced an initial RL dataset \(\mathcal{D}_v = \{(X_i, Y_i, s_i)\}\), where each item contains problem $X_i$, proof $Y_i$, and overall proof score \(s_i \in \{0, 0.5, 1\}\).
 
 #### Verifier Training
 

@@ -731,11 +731,11 @@ As shown in the figure below, Qwen2.5-Omni adopts the **Thinker-Talker** archite
     1.  **Joint SFT:** Use ChatML format, fine-tune on mixed text and multimodal instruction data (first 32K then 128K context).
     2.  **Long CoT SFT:** Perform SFT using a small amount of high-quality long CoT data to activate long-chain reasoning capabilities.
     3.  **Reinforcement Learning:** Employ the same Online Policy Mirror Descent algorithm used for the **Kimi k1.5** model ([Kimi Team, 2025](https://arxiv.org/abs/2501.12599)) for training. This stage aims to further enhance the model's complex reasoning and planning abilities (e.g., error identification, backtracking, solution optimization) through reinforcement learning, enabling it to utilize long Chain-of-Thought (long CoT) context for implicit search, thereby approximating the effectiveness of explicit planning algorithms while maintaining the simplicity of autoregressive generation.
-        *   **Core Objective:** Optimize the policy model $\pi_{\theta}$ such that for a question $x \in \mathcal{D}$, the generated chain-of-thought $z$ and final answer $y$ maximize the expected reward based on the ground truth answer $y^*$:
+        *   **Core Objective:** Optimize the policy model $\pi_{\theta}$ such that for a question $x \in \mathcal{D}$, the generated chain-of-thought $z$ and final answer $y$ maximize the expected reward based on the ground truth answer \(y^{*}\):
             $$
             \max _{\theta} \mathbb{E}_{\left(x, y^{*}\right) \sim \mathcal{D},(y, z) \sim \pi_{\theta}}\left[r\left(x, y, y^{*}\right)\right]
             $$
-            where $r(x, y, y^*)$ is typically a correctness reward of 0 or 1.
+            where \(r(x, y, y^{*})\) is typically a correctness reward of 0 or 1.
 
         *   **Reward Mechanism:**
             *   **Correctness Reward ($r$):** Primarily based on the correctness of the final answer $y$, judged according to the task type:

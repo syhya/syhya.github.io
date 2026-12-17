@@ -96,7 +96,7 @@ In deep learning training, **Data Parallelism (DP)** is the most commonly used p
 The following shows the **data parallelism** workflow:
 
 1. **Dataset Partitioning**
-   Divide the training dataset $D$ into $N$ non-overlapping subsets $\{D_1, D_2, \dots, D_N\}$, where $N$ is the number of GPUs. Usually, it is ensured that the size of each subset is similar to achieve load balancing.
+   Divide the training dataset $D$ into $N$ non-overlapping subsets \(\{D_1, D_2, \dots, D_N\}\), where $N$ is the number of GPUs. Usually, it is ensured that the size of each subset is similar to achieve load balancing.
 
 2. **Model Replication**
    Replicate a complete copy of the model parameters $\theta$ on each GPU. At the beginning of training, these parameters are the same on each GPU.
@@ -115,7 +115,7 @@ The following shows the **data parallelism** workflow:
    $$
 
 6. **Gradient Synchronization**
-   Gradient synchronization (usually All-Reduce) is performed between GPUs to aggregate all local gradients $\{g_1, g_2, \ldots, g_N\}$ to obtain the global average gradient
+   Gradient synchronization (usually All-Reduce) is performed between GPUs to aggregate all local gradients \(\{g_1, g_2, \ldots, g_N\}\) to obtain the global average gradient
 
    $$
      \bar{g} = \frac{1}{N} \sum_{i=1}^{N} g_i.
@@ -424,7 +424,7 @@ MoE's design inspiration comes from **Ensemble learning**, a technology that dec
 
 A typical MoE contains the following components:
 
-* **Expert Networks:** A set of independent neural networks $\{E_1, E_2, ..., E_n\}$. Each expert network $E_i$ can be any type of neural network, such as FFN, CNN, RNN, etc. The number of expert networks $n$ can be very large, such as dozens, hundreds, or even thousands.
+* **Expert Networks:** A set of independent neural networks \(\{E_1, E_2, ..., E_n\}\). Each expert network $E_i$ can be any type of neural network, such as FFN, CNN, RNN, etc. The number of expert networks $n$ can be very large, such as dozens, hundreds, or even thousands.
 * **Gating Network:** A trainable neural network $G$ used to learn a probability distribution based on the input sample $x$ to determine which experts to activate. The input of the gating network is the input sample $x$, and the output is an $n$-dimensional probability vector $p = G(x) = [p_1, p_2, ..., p_n]$, where $p_i$ represents the probability of activating expert $E_i$.
 * **Expert Output Aggregation:** According to the output probability distribution of the gating network, the outputs of the activated expert networks are weighted and summed to obtain the final output $y$ of the MoE layer.
 
@@ -500,7 +500,7 @@ $$
 
 ### GShard
 
-GShard ([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668)) mainly shards the MoE layer, distributing the expert networks $\{E_1, E_2, ..., E_n\}$ in the MoE layer to multiple TPU devices. For example, if there are $P$ TPU devices, the expert networks can be divided into $P$ groups, and each group of expert networks is assigned to a TPU device. Other layers of the Transformer model (such as self-attention layer, LayerNorm layer) are replicated on all TPU devices.
+GShard ([Lepikhin et al. 2020](https://arxiv.org/abs/2006.16668)) mainly shards the MoE layer, distributing the expert networks \(\{E_1, E_2, ..., E_n\}\) in the MoE layer to multiple TPU devices. For example, if there are $P$ TPU devices, the expert networks can be divided into $P$ groups, and each group of expert networks is assigned to a TPU device. Other layers of the Transformer model (such as self-attention layer, LayerNorm layer) are replicated on all TPU devices.
 
 **Improved Gating Mechanism of GShard:**
 

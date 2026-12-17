@@ -131,7 +131,7 @@ $$
 
 where the importance sampling ratio is:
 $$
-r_{i, t}(\theta)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}
+r_{i, t}(\theta)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}
 $$
 
 However, in large-scale training, vanilla GRPO encounters stability issues. DeepSeek-V3.2 proposes four key improvements.
@@ -140,10 +140,10 @@ However, in large-scale training, vanilla GRPO encounters stability issues. Deep
 
 1. **Unbiased KL Estimate**
 
-The K3 estimator used in vanilla GRPO can produce systematic bias in certain cases. When sampled tokens have much lower probability under the current policy than the reference policy ($\pi_\theta\left(o_t \mid q, o_{&lt;t  }\right) \ll \pi_{\mathrm{ref}}\left(o_t \mid q, o_{&lt;t  }\right)$), gradients become abnormally large, causing training instability.
+The K3 estimator used in vanilla GRPO can produce systematic bias in certain cases. When sampled tokens have much lower probability under the current policy than the reference policy ($\pi_\theta\left(o_t \mid q, o_{\lt t}\right) \ll \pi_{\mathrm{ref}}\left(o_t \mid q, o_{\lt t}\right)$), gradients become abnormally large, causing training instability.
 
 $$
-\mathbb{D}_{\mathrm{KL}}\left(\pi_\theta\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}\left(\frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}-\log \frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,&lt;t  }\right)}-1\right)
+\mathbb{D}_{\mathrm{KL}}\left(\pi_\theta\left(o_{i, t}\right) \| \pi_{\mathrm{ref}}\left(o_{i, t}\right)\right)=\frac{\pi_\theta\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_{\mathrm{old}}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}\left(\frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,\lt t}\right)}-\log \frac{\pi_{\mathrm{ref}}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_\theta\left(o_{i, t} \mid q, o_{i,\lt t}\right)}-1\right)
 $$
 
 By incorporating the **importance-sampling ratio between current policy $\pi_\theta$ and old policy $\pi_{\text{old}}$** to correct the K3 estimator, the KL (and its gradient) estimation becomes **unbiased with more stable convergence**, and allows **domain-specific adjustment of KL penalty strength** (weakening or even omitting when necessary).
@@ -158,7 +158,7 @@ $$
 $$
 
 $$
-M_{i,t} = \begin{cases} 0 & \text{if } \hat{A}_{i,t} < 0 \text{ and } \frac{1}{|o_i|}\sum_{t=1}^{|o_i|} \log\frac{\pi_{\text{old}}(o_{i,t}|q, o_{i,&lt;t  })}{\pi_\theta(o_{i,t}|q, o_{i,&lt;t  })} > \delta \\ 1 & \text{otherwise} \end{cases}
+M_{i,t} = \begin{cases} 0 & \text{if } \hat{A}_{i,t} < 0 \text{ and } \frac{1}{|o_i|}\sum_{t=1}^{|o_i|} \log\frac{\pi_{\text{old}}(o_{i,t}|q, o_{i,\lt t})}{\pi_\theta(o_{i,t}|q, o_{i,\lt t})} > \delta \\ 1 & \text{otherwise} \end{cases}
 $$
 
 To mitigate off-policy issues introduced by multi-step updates and training-inference inconsistency, [Off-Policy Sequence Masking](https://yingru.notion.site/When-Speed-Kills-Stability-Demystifying-RL-Collapse-from-the-Training-Inference-Mismatch-271211a558b7808d8b12d403fd15edda) is introduced in GRPO, masking only sequences with **negative advantage and policy divergence (KL) exceeding a threshold**, thereby suppressing interference from highly off-policy negative samples on optimization. This mechanism significantly improves training stability while retaining effective learning signals.
@@ -296,7 +296,7 @@ The team constructed initial training data through the following process:
 
 3. **Expert Annotation**: Randomly sampled proofs across different problem types (e.g., algebra, number theory) and had mathematical experts score each proof according to evaluation criteria
 
-This process produced an initial RL dataset $\mathcal{D}_v = \{(X_i, Y_i, s_i)\}$, where each item contains problem $X_i$, proof $Y_i$, and overall proof score $s_i \in \{0, 0.5, 1\}$.
+This process produced an initial RL dataset \(\mathcal{D}_v = \{(X_i, Y_i, s_i)\}\), where each item contains problem $X_i$, proof $Y_i$, and overall proof score \(s_i \in \{0, 0.5, 1\}\).
 
 #### Verifier Training
 

@@ -650,8 +650,7 @@ These Bellman equations form the basis for many reinforcement learning algorithm
            2. Choose next action \(A_{t+1}\) using policy derived from \(Q\) (e.g., \(\epsilon\)-greedy).
            3. Update Q-value for state-action pair \((S_t, A_t)\):
               \[
-              Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \Bigl(R_{t+1} 
-              + \gamma Q(S_{t+1}, A_{t+1}) - Q(S_t, A_t)\Bigr).
+              Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \Bigl(R_{t+1} + \gamma Q(S_{t+1}, A_{t+1}) - Q(S_t, A_t)\Bigr).
               \]
            4. \(S_t \leftarrow S_{t+1}\), \(A_t \leftarrow A_{t+1}\).
          - Until \(S_{t+1}\) is terminal.
@@ -668,8 +667,7 @@ These Bellman equations form the basis for many reinforcement learning algorithm
            2. Take action \(A_t\), observe reward \(R_{t+1}\) and next state \(S_{t+1}\).
            3. Update Q-value for state-action pair \((S_t, A_t)\):
               \[
-              Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \Bigl(R_{t+1} 
-              + \gamma \max_{a'} Q(S_{t+1}, a') - Q(S_t, A_t)\Bigr).
+              Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \Bigl(R_{t+1} + \gamma \max_{a'} Q(S_{t+1}, a') - Q(S_t, A_t)\Bigr).
               \]
            4. \(S_t \leftarrow S_{t+1}\).
          - Until \(S_{t+1}\) is terminal.

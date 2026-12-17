@@ -26,8 +26,8 @@ The following table lists the mathematical symbols used in this article to facil
 | \( o \) or \( O \) | Output, model-generated text response or answer |
 | \( t \) | Token index, indicating the position of the \( t \)-th token in the output text |
 | \( o_t \) | The \( t \)-th token in the output text \( o \) |
-| \( o_{&lt;t}   \) | The sequence of tokens in the output text \( o \) preceding the \( t \)-th token |
-| \( &#124;o&#124; \) | Length of the output text \( o \), usually referring to the number of tokens |
+| \( o_{\lt t}   \) | The sequence of tokens in the output text \( o \) preceding the \( t \)-th token |
+| \( \lvert o \rvert \) | Length of the output text \( o \), usually referring to the number of tokens |
 | \( G \) | Output group size, in the GRPO algorithm, the number of outputs sampled for each question |
 | \( \pi_\theta, \pi_{\theta_{\text{old}}}, \pi_{\text{ref}}, \pi_{\text{sft}} \) | Policy models and their variants, used to generate text outputs or as reference models |
 | \( A_t, A_i \) | Advantage function and relative advantage value |
@@ -38,7 +38,7 @@ The following table lists the mathematical symbols used in this article to facil
 | \( \mathbb{E} \) | Expectation, representing the average value of a random variable, in the objective function, it represents the average over sample data |
 | \( P_{\text{sft}}(Q, O) \) | Distribution of the SFT dataset, representing the joint probability distribution of question \( Q \) and output \( O \) in the \( SFT \) dataset |
 | \( P_{\text{sft}}(Q) \) | Distribution of questions in the SFT dataset, representing the marginal probability distribution of question \( Q \) in the \( SFT \) dataset |
-| \( \pi_\theta(o_t \mid q, o_{&lt;t}  ) \) | Conditional probability of the policy model generating the \( t \)-th token \( o_t \) given the question \( q \) and previously generated tokens \( o_{&lt;t}   \) |
+| \( \pi_\theta(o_t \mid q, o_{\lt t}  ) \) | Conditional probability of the policy model generating the \( t \)-th token \( o_t \) given the question \( q \) and previously generated tokens \( o_{\lt t}   \) |
 | \( \mathbb{I}(o) \) | Indicator function that determines whether the output \( o \) is of high quality, 1 if high quality, 0 otherwise |
 | \( r(o) \) | Reward function, a function that evaluates the quality of the model output \( o \) |
 | \( r_i \) | Reward value of the \( i \)-th output |
@@ -192,7 +192,7 @@ KL divergence \( \mathbb{D}_{KL}\left(\pi_\theta \|\pi_{\text{ref}}\right) \) me
 As mentioned earlier, directly calculating the above expectation in practice faces challenges. To solve this problem, GRPO adopts the Schulman unbiased estimator ([Schulman, 2020](http://joschu.net/blog/kl-approx.html)). Unlike the KL divergence penalty term that may be used in formula, we use the following unbiased estimator to estimate the KL divergence between \( \pi_\theta \) and \( \pi_{ref} \):
 
 $$
-\mathbb{D}_{K L}\left[\pi_{\theta}| | \pi_{r e f}\right]=\frac{\pi_{r e f}\left(o_{i, t} \mid q, o_{i,&lt;t}\right)}{\pi_{\theta}\left(o_{i, t} \mid q, o_{i,&lt;t}\right)}-\log \frac{\pi_{r e f}\left(o_{i, t} \mid q, o_{i,&lt;t}\right)}{\pi_{\theta}\left(o_{i, t} \mid q, o_{i,&lt;t}\right)}-1.
+\mathbb{D}_{K L}\left[\pi_{\theta}| | \pi_{r e f}\right]=\frac{\pi_{r e f}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_{\theta}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}-\log \frac{\pi_{r e f}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}{\pi_{\theta}\left(o_{i, t} \mid q, o_{i,\lt t}\right)}-1.
 $$
 
 To understand the advantages of this estimator, we first mathematically derive its unbiasedness.
@@ -601,7 +601,7 @@ The training objective of SFT is to minimize the difference between model predic
 The loss function formula is as follows:
 
 \[
-\mathcal{L}_{SFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q, O)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \log \pi_\theta\left(o_t \mid q, o_{&lt;t}         \right)\right]
+\mathcal{L}_{SFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q, O)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \log \pi_\theta\left(o_t \mid q, o_{\lt t}         \right)\right]
 \]
 
 **Parameter Description:**
@@ -612,14 +612,14 @@ The loss function formula is as follows:
 * **\( (q, o) \)**: Question-answer pair sampled from the SFT dataset.
 * **\( |o| \)**: Token length of the standard answer output.
 * **\( o_t \)**: The \( t \)-th token of the standard answer output.
-* **\( o_{&lt;t}   \)**: The first \( t-1 \) tokens of the standard answer output.
-* **\( \pi_\theta\left(o_t \mid q, o_{&lt;t}   \right) \)**: Given the question \( q \) and the preceding text \( o_{&lt;t}   \), the probability of the model predicting token \( o_t \).
+* **\( o_{\lt t}   \)**: The first \( t-1 \) tokens of the standard answer output.
+* **\( \pi_\theta\left(o_t \mid q, o_{\lt t}   \right) \)**: Given the question \( q \) and the preceding text \( o_{\lt t}   \), the probability of the model predicting token \( o_t \).
 * **\( \frac{1}{|o|} \)**: Length normalization factor, dividing the total loss by the output sequence length to get the average loss per token.
 
-The SFT loss function aims to penalize deviations between model predictions and standard answers. For a given question \( q \) and standard answer \( o \), the loss function calculates the probability \( \pi_\theta(o_t | q, o_{&lt;t}   ) \) of the model predicting each token \( o_t \) in the answer \( o \). By dividing by the output length \( |o| \), the loss function is normalized to the average negative log-likelihood per token.
+The SFT loss function aims to penalize deviations between model predictions and standard answers. For a given question \( q \) and standard answer \( o \), the loss function calculates the probability \( \pi_\theta(o_t | q, o_{\lt t}   ) \) of the model predicting each token \( o_t \) in the answer \( o \). By dividing by the output length \( |o| \), the loss function is normalized to the average negative log-likelihood per token.
 
-* **When the model accurately predicts the standard answer token**, \( \pi_\theta(o_t \mid q, o_{&lt;t}   ) \approx 1 \), \( \log \pi_\theta(o_t \mid q, o_{&lt;t}   ) \approx 0 \), and the loss value is close to the minimum.
-* **When the model prediction deviates from the standard answer**, \( \pi_\theta(o_t \mid q, o_{&lt;t}   ) \) is smaller, \( \log \pi_\theta(o_t \mid q, o_{&lt;t}   ) \) is negative and has a larger absolute value, and the loss value increases.
+* **When the model accurately predicts the standard answer token**, \( \pi_\theta(o_t \mid q, o_{\lt t}   ) \approx 1 \), \( \log \pi_\theta(o_t \mid q, o_{\lt t}   ) \approx 0 \), and the loss value is close to the minimum.
+* **When the model prediction deviates from the standard answer**, \( \pi_\theta(o_t \mid q, o_{\lt t}   ) \) is smaller, \( \log \pi_\theta(o_t \mid q, o_{\lt t}   ) \) is negative and has a larger absolute value, and the loss value increases.
 
 The process of minimizing the SFT loss function is the process of making the model learn to generate text as similar as possible to the standard answers in the training dataset. From the perspective of negative log-likelihood, the goal is to find the optimal model parameters \( \theta \) to maximize the probability of the model generating the answer \( o \) in the training data, which is equivalent to minimizing the negative log-likelihood of generating the answer \( o \). High-quality CoT data contains human preferences for reasoning and results, so SFT can also be regarded as a process of making the model learn and fit human reasoning preferences.
 
@@ -628,13 +628,13 @@ The process of minimizing the SFT loss function is the process of making the mod
 The gradient of the SFT loss function is used to guide model parameter updates to reduce the loss value. The gradient of the loss function with respect to the model parameters \( \theta \) is:
 
 \[
-\nabla_{\theta} \mathcal{L}_{SFT} = - \mathbb{E}_{(q, o) \sim P_{sft}(Q, O)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}         \right)\right]
+\nabla_{\theta} \mathcal{L}_{SFT} = - \mathbb{E}_{(q, o) \sim P_{sft}(Q, O)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}         \right)\right]
 \]
 
 **Parameter Description:**
 
 * **\( \nabla_{\theta} \mathcal{L}_{SFT} \)**: Gradient of the SFT loss function with respect to parameter \( \theta \), indicating the direction in which the loss function value decreases fastest.
-* **\( \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}   \right) \)**: Gradient of the token probability logarithm \( \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}   \right) \) with respect to parameter \( \theta \).
+* **\( \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}   \right) \)**: Gradient of the token probability logarithm \( \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}   \right) \) with respect to parameter \( \theta \).
 * **\( \frac{1}{|o|} \)**: **Length normalization factor**, consistent with the loss function, the gradient is also the **gradient of the average loss per token**.
 
 When actually calculating the gradient, stochastic gradient descent algorithm is usually used to update the model parameters along the gradient descent direction, gradually minimizing the loss function and improving the accuracy of the model in generating standard answers.
@@ -682,7 +682,7 @@ By maximizing the above reward function, the DeepSeek team conducted RL training
 RFT adopts a **rejection sampling** strategy to distinguish the generation and selection processes of **reasoning data** and **non-reasoning data**, and constructs a high-quality SFT dataset. The training objective is to minimize the following loss function:
 
 \[
-\mathcal{L}_{RFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q) \times \pi_{sft}(O \mid q)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \mathbb{I}(o) \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}    \right)\right]
+\mathcal{L}_{RFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q) \times \pi_{sft}(O \mid q)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \mathbb{I}(o) \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}    \right)\right]
 \]
 
 Where, the indicator function \( \mathbb{I}(o) \) is defined as:
@@ -724,7 +724,7 @@ RFT guides the model to focus on learning the generation patterns of high-qualit
 **Online Rejection Sampling Fine-tuning (OnRFT)** has a similar objective to RFT, both aiming to learn high-quality output patterns by minimizing the selective loss function. The main difference between OnRFT and RFT is the data sampling method, and the loss function form is consistent with RFT. The gradient of the OnRFT loss function is:
 
 \[
-\nabla_{\theta} \mathcal{L}_{OnRFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q) \times \pi_{\theta}(O \mid q)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \mathbb{I}(o) \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{&lt;t}     \right)\right]
+\nabla_{\theta} \mathcal{L}_{OnRFT}(\theta) = - \mathbb{E}_{(q, o) \sim P_{sft}(Q) \times \pi_{\theta}(O \mid q)}\left[\frac{1}{|o|} \sum_{t=1}^{|o|} \mathbb{I}(o) \nabla_{\theta} \log \pi_{\theta}\left(o_t \mid q, o_{\lt t}     \right)\right]
 \]
 
 **Parameter Description:**
